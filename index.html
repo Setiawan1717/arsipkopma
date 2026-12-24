@@ -432,9 +432,22 @@ function admRender(){
     h+=admTop("Pengaturan umum","home")
      +'<div class="ac"><label class="alb" for="f-wa">Nomor WhatsApp Admum</label><input class="af" id="f-wa" data-f="wa" inputmode="numeric" placeholder="6281234567890" value="'+esc(d.wa)+'">'
      +'<label class="alb" for="f-ps">Link arsip persuratan (Google Sheets)</label><input class="af" id="f-ps" data-f="persurat" inputmode="url" placeholder="https://docs.google.com/spreadsheets/..." value="'+esc(d.persurat)+'"></div>'
-     +'<div class="ac"><p style="font-size:12px;margin:0 0 8px">Link gambar (kosongkan kalau belum ada)</p>';
+     +'<div class="ac"><p style="font-size:12px;margin:0 0 8px">Gambar (pilih dari galeri HP, otomatis diperkecil)</p>';
     Object.keys(GLABEL).forEach(function(k){
-      h+='<label class="alb" for="g-'+k+'">'+GLABEL[k]+'</label><input class="af" id="g-'+k+'" data-f="g:'+k+'" inputmode="url" placeholder="https://..." value="'+esc(d.gambar[k]||"")+'">';
+      var v=d.gambar[k]||"",isData=v.indexOf("data:")===0,ada=!!v;
+      h+='<div style="display:flex;gap:10px;margin:0 0 14px">'
+       +'<div style="width:52px;height:52px;border-radius:14px;border:2.5px solid var(--ink);background:#fff;overflow:hidden;flex:none;display:flex;align-items:center;justify-content:center;font-size:9px;color:var(--brown);text-align:center;line-height:1.2">'
+       +(ada?'<img src="'+esc(v)+'" style="width:100%;height:100%;object-fit:cover">':'belum ada')+'</div>'
+       +'<div style="flex:1;min-width:0">'
+       +'<div class="alb">'+GLABEL[k]+'</div>'
+       +'<div class="ar" style="margin:4px 0 0">'
+       +'<button type="button" class="ab sm" data-adm="pilihgambar:'+k+'">'+(ada?"Ganti foto":"Pilih foto")+'</button>'
+       +(ada?'<button type="button" class="ab sm" data-adm="hapusgambar:'+k+'">Hapus</button>':'')
+       +'</div>'
+       +(!isData?'<input class="af" id="g-'+k+'" data-f="g:'+k+'" inputmode="url" placeholder="atau tempel link gambar" value="'+esc(v)+'" style="margin-top:6px;font-size:12px;padding:7px 12px">':'<p style="font-size:11px;color:var(--brown);margin:6px 0 0">Pakai foto dari HP.</p>')
+       +'</div>'
+       +'<input type="file" accept="image/*" id="up-'+k+'" style="display:none">'
+       +'</div>';
     });
     h+='</div><div class="abar"><button type="button" class="ab" data-adm="home">Kembali</button><button type="button" class="ab dk" data-adm="simpan">'+(ADM.sibuk?'Menyimpan...':'Simpan semua')+'</button></div></div>';
   }else{
@@ -451,6 +464,38 @@ function admRender(){
      +'<div class="abar"><button type="button" class="ab" data-adm="home">Kembali</button><button type="button" class="ab dk" data-adm="simpan">'+(ADM.sibuk?'Menyimpan...':'Simpan semua')+'</button></div></div>';
   }
   app.innerHTML=h;
+  app.querySelectorAll('input[type=file][id^="up-"]').forEach(function(inp){
+    inp.addEventListener("change",function(){
+      var k=inp.id.slice(3),f=inp.files&&inp.files[0];
+      inp.value="";
+      if(!f)return;
+      if(!/^image\//.test(f.type)){toast("File yang dipilih bukan gambar");return}
+      toast("Memproses gambar...");
+      bacaGambar(f,480,function(durl){
+        if(!durl){toast("Gagal membaca gambar");return}
+        ADM.draft.gambar[k]=durl;admRender();
+      });
+    });
+  });
+}
+function bacaGambar(file,maxDim,cb){
+  var fr=new FileReader();
+  fr.onload=function(){
+    var img=new Image();
+    img.onload=function(){
+      var w=img.width,h=img.height;
+      if(w>h){if(w>maxDim){h=Math.round(h*maxDim/w);w=maxDim}}else{if(h>maxDim){w=Math.round(w*maxDim/h);h=maxDim}}
+      var c=document.createElement("canvas");c.width=w;c.height=h;
+      c.getContext("2d").drawImage(img,0,0,w,h);
+      var q=0.75,durl=c.toDataURL("image/jpeg",q);
+      while(durl.length>260000&&q>0.3){q-=0.12;durl=c.toDataURL("image/jpeg",q)}
+      cb(durl);
+    };
+    img.onerror=function(){cb(null)};
+    img.src=fr.result;
+  };
+  fr.onerror=function(){cb(null)};
+  fr.readAsDataURL(file);
 }
 function admAksi(el){
   var a=el.getAttribute("data-adm");
@@ -474,6 +519,8 @@ function admAksi(el){
   }
   if(a==="home"){ADM.view="home";admRender();window.scrollTo(0,0);return}
   if(a.indexOf("v:")===0){ADM.view=a.slice(2);admRender();window.scrollTo(0,0);return}
+  if(a.indexOf("pilihgambar:")===0){var elf=document.getElementById("up-"+a.slice(12));if(elf)elf.click();return}
+  if(a.indexOf("hapusgambar:")===0){ADM.draft.gambar[a.slice(12)]="";admRender();return}
   var list=ADM.draft.sub[ADM.view];if(!list)return;
   var p=a.split(":"),i=+p[1],y=window.scrollY;
   if(p[0]==="tambah"){list.push({j:"Isi baru",ikon:"i-file",link:"",terbatas:false});admRender();window.scrollTo(0,document.body.scrollHeight);return}
