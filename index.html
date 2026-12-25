@@ -347,6 +347,10 @@ function parseCSV(text){
   while(rows.length&&rows[rows.length-1].length===1&&rows[rows.length-1][0]==="")rows.pop();
   return rows;
 }
+function selLink(v){
+  var s=(v||"").trim();
+  return /^https?:\/\//i.test(s)?s:null;
+}
 function tabelHTML(rows){
   if(!rows.length)return '<div class="empty" style="border:0;background:transparent;padding:0">Belum ada data di spreadsheet.</div>';
   var head=rows[0],body=rows.slice(1),MAX=30,lebih=body.length>MAX;
@@ -356,7 +360,10 @@ function tabelHTML(rows){
   h+="</tr></thead><tbody>";
   body.forEach(function(r){
     h+="<tr>";
-    head.forEach(function(_,ci){h+="<td>"+esc(r[ci]||"")+"</td>"});
+    head.forEach(function(_,ci){
+      var v=r[ci]||"",lk=selLink(v);
+      h+="<td>"+(lk?'<a href="'+esc(lk)+'" target="_blank" rel="noopener" style="color:var(--pink);font-weight:800;text-decoration:underline">Buka</a>':esc(v))+"</td>";
+    });
     h+="</tr>";
   });
   h+="</tbody></table></div>";
