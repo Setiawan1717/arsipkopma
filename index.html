@@ -87,6 +87,11 @@ a:focus-visible,button:focus-visible{outline:3px solid #fff;outline-offset:2px;b
 .box .st2{margin-top:8px;display:block}
 .tape{position:absolute;top:-9px;left:50%;width:46px;height:16px;margin-left:-23px;background:rgba(255,183,3,.85);border:1.5px solid var(--ink)}
 .empty{background:var(--cream);border:2.5px solid var(--ink);border-radius:18px;padding:14px;text-align:center;font-size:13px}
+.tblwrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:12px}
+.tbl{width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap}
+.tbl th{background:var(--ink);color:var(--cream);text-align:left;padding:7px 10px;position:sticky;top:0}
+.tbl td{padding:6px 10px;border-bottom:1.5px solid rgba(58,36,0,.15)}
+.tbl tr:nth-child(even) td{background:rgba(255,255,255,.55)}
 .srow{display:flex;justify-content:center;align-items:center;gap:10px;margin:20px 0 6px;position:relative}
 .srow .slot{width:54px;height:54px}
 .thx{text-align:center;margin:18px 0 4px;position:relative}
@@ -163,7 +168,8 @@ var ADMIN_EMAIL = "admin@arsip-kopma.app";   /* email akun admin di Firebase Aut
 
 /* ====== ISI DI SINI (isi awal; yang diubah lewat halaman admin menimpa ini) ====== */
 var WA = "";                 /* nomor WhatsApp Admum, contoh "6281234567890" */
-var LINK_PERSURATAN = "";    /* link tabel surat masuk dan keluar */
+var LINK_PERSURATAN = "";    /* link spreadsheet surat masuk dan keluar (untuk tombol "Lihat lebih lengkap") */
+var CSV_PERSURATAN = "";     /* link CSV publish-to-web dari spreadsheet yang sama (untuk tampilan tabelnya) */
 
 /* URL gambar untuk tiap slot (kosong = tampil kotak "pasang sendiri") */
 var GAMBAR = {
@@ -204,7 +210,7 @@ var MENU = [
   {id:"aset",     judul:"Inventaris aset",   ikon:"i-box",    tipe:"hal", sub:[
     {j:"Daftar inventaris aset", ikon:"i-table", link:"", terbatas:false},
     {j:"Foto aset",              ikon:"i-photo", link:"", terbatas:false}]},
-  {id:"persurat", judul:"Arsip persuratan",  ikon:"i-table",  tipe:"link"},
+  {id:"persurat", judul:"Arsip persuratan",  ikon:"i-table",  tipe:"tabel"},
   {id:"progenda", judul:"Laporan Progenda",  ikon:"i-chart",  tipe:"hal", sub:[
     {j:"Laporan Progenda Desember", ikon:"i-chart", link:"", terbatas:false},
     {j:"Laporan Progenda November", ikon:"i-chart", link:"", terbatas:false},
@@ -313,6 +319,63 @@ function halamanDalam(m){
   return h;
 }
 
+function halamanTabel(m){
+  return '<div class="page">'
+   +'<div class="nav"><button type="button" class="back" data-home="1"><i>'+ic("i-back")+'</i>Beranda</button>'
+   +'<span class="bub" style="transform:rotate(6deg)" aria-hidden="true">Hai!</span></div>'
+   +'<div class="ttl"><span class="ribbon">KATEGORI</span><h1 class="h ol">'+esc(m.judul)+'</h1>'+GELOMBANG+'</div>'
+   +'<div class="ac" id="tabelbox" style="padding:14px"><div class="empty" style="border:0;background:transparent;padding:0">Memuat data...</div></div>'
+   +'<button type="button" class="ab dk" style="width:100%;margin:2px 0 16px;gap:8px" data-lengkap="1">Lihat lebih lengkap '+ic("i-ext")+'</button>'
+   +penutup()+'</div>';
+}
+function parseCSV(text){
+  var rows=[],row=[],field="",inQ=false;
+  for(var i=0;i<text.length;i++){
+    var c=text[i];
+    if(inQ){
+      if(c=='"'){if(text[i+1]=='"'){field+='"';i++}else{inQ=false}}
+      else field+=c;
+    }else{
+      if(c=='"')inQ=true;
+      else if(c===","){row.push(field);field=""}
+      else if(c==="\n"){row.push(field);rows.push(row);row=[];field=""}
+      else if(c==="\r"){}
+      else field+=c;
+    }
+  }
+  row.push(field);rows.push(row);
+  while(rows.length&&rows[rows.length-1].length===1&&rows[rows.length-1][0]==="")rows.pop();
+  return rows;
+}
+function tabelHTML(rows){
+  if(!rows.length)return '<div class="empty" style="border:0;background:transparent;padding:0">Belum ada data di spreadsheet.</div>';
+  var head=rows[0],body=rows.slice(1),MAX=30,lebih=body.length>MAX;
+  body=body.slice(0,MAX);
+  var h='<div class="tblwrap"><table class="tbl"><thead><tr>';
+  head.forEach(function(c){h+="<th>"+esc(c)+"</th>"});
+  h+="</tr></thead><tbody>";
+  body.forEach(function(r){
+    h+="<tr>";
+    head.forEach(function(_,ci){h+="<td>"+esc(r[ci]||"")+"</td>"});
+    h+="</tr>";
+  });
+  h+="</tbody></table></div>";
+  if(lebih)h+='<p style="font-size:11px;color:var(--brown);margin:8px 0 0;text-align:center">Menampilkan '+MAX+' dari '+body.length+'+ baris. Ketuk "Lihat lebih lengkap" untuk semuanya.</p>';
+  return h;
+}
+var TABEL_CACHE={};
+function muatTabel(m){
+  var box=document.getElementById("tabelbox");
+  if(!box)return;
+  if(!CSV_PERSURATAN){box.innerHTML='<div class="empty" style="border:0;background:transparent;padding:0">Data tabel belum disambungkan. Hubungi Admum.</div>';return}
+  if(TABEL_CACHE[m.id]){box.innerHTML=tabelHTML(TABEL_CACHE[m.id]);return}
+  fetch(CSV_PERSURATAN).then(function(r){if(!r.ok)throw new Error("x");return r.text()}).then(function(txt){
+    var rows=parseCSV(txt);TABEL_CACHE[m.id]=rows;
+    var b=document.getElementById("tabelbox");if(b)b.innerHTML=tabelHTML(rows);
+  }).catch(function(){
+    var b=document.getElementById("tabelbox");if(b)b.innerHTML='<div class="empty" style="border:0;background:transparent;padding:0">Gagal memuat data. Cek koneksi, atau link CSV belum benar.</div>';
+  });
+}
 function cari(id){for(var i=0;i<MENU.length;i++)if(MENU[i].id===id)return MENU[i];return null}
 function render(){
   var rute=(location.hash||"").replace(/^#\/?/,"");
@@ -323,6 +386,10 @@ function render(){
   if(m&&m.tipe==="hal"){
     app.innerHTML=halamanDalam(m);
     document.title=m.judul+" - Arsip Kopma UM";
+  }else if(m&&m.tipe==="tabel"){
+    app.innerHTML=halamanTabel(m);
+    document.title=m.judul+" - Arsip Kopma UM";
+    muatTabel(m);
   }else{
     app.innerHTML=beranda();
     document.title="Arsip Kopma UM";
@@ -349,6 +416,10 @@ document.addEventListener("click",function(e){
     try{localStorage.setItem("arsip-tampilan",tampilan)}catch(err){}
     var y=window.scrollY;render();window.scrollTo(0,y);return;
   }
+  if(t.closest("[data-lengkap]")){
+    if(!LINK_PERSURATAN){toast("Link arsip persuratan belum diisi");return}
+    window.open(LINK_PERSURATAN,"_blank","noopener");return;
+  }
   if(t.closest("[data-kosong]")){toast("Link Drive-nya belum diisi");return}
   var mt=t.closest("[data-minta]");
   if(mt){kirimWA("Halo Admum, saya mau minta akses dokumen: "+mt.getAttribute("data-minta"));return}
@@ -360,12 +431,13 @@ function fbSiap(){return !!(FB.apiKey&&FB.projectId)}
 function fbDocUrl(){return "https://firestore.googleapis.com/v1/projects/"+FB.projectId+"/databases/(default)/documents/arsip/data"}
 function dataSekarang(){
   var sub={};MENU.forEach(function(m){if(m.tipe==="hal")sub[m.id]=m.sub});
-  return {wa:WA,persurat:LINK_PERSURATAN,gambar:GAMBAR,sub:sub};
+  return {wa:WA,persurat:LINK_PERSURATAN,csv:CSV_PERSURATAN,gambar:GAMBAR,sub:sub};
 }
 function terapkan(d){
   if(!d)return;
   if(typeof d.wa==="string")WA=d.wa;
   if(typeof d.persurat==="string")LINK_PERSURATAN=d.persurat;
+  if(typeof d.csv==="string"){CSV_PERSURATAN=d.csv;TABEL_CACHE={}}
   if(d.gambar)for(var k in GAMBAR)if(typeof d.gambar[k]==="string")GAMBAR[k]=d.gambar[k];
   if(d.sub)MENU.forEach(function(m){if(m.tipe==="hal"&&Array.isArray(d.sub[m.id]))m.sub=d.sub[m.id]});
 }
@@ -431,7 +503,9 @@ function admRender(){
   }else if(ADM.view==="umum"){
     h+=admTop("Pengaturan umum","home")
      +'<div class="ac"><label class="alb" for="f-wa">Nomor WhatsApp Admum</label><input class="af" id="f-wa" data-f="wa" inputmode="numeric" placeholder="6281234567890" value="'+esc(d.wa)+'">'
-     +'<label class="alb" for="f-ps">Link arsip persuratan (Google Sheets)</label><input class="af" id="f-ps" data-f="persurat" inputmode="url" placeholder="https://docs.google.com/spreadsheets/..." value="'+esc(d.persurat)+'"></div>'
+     +'<label class="alb" for="f-ps">Link spreadsheet persuratan (tombol "Lihat lebih lengkap")</label><input class="af" id="f-ps" data-f="persurat" inputmode="url" placeholder="https://docs.google.com/spreadsheets/..." value="'+esc(d.persurat)+'">'
+     +'<label class="alb" for="f-csv">Link CSV persuratan (buat tabelnya tampil di web)</label><input class="af" id="f-csv" data-f="csv" inputmode="url" placeholder="https://docs.google.com/.../pub?output=csv" value="'+esc(d.csv||"")+'">'
+     +'<p style="font-size:11px;color:var(--brown);margin:-4px 0 10px">Cara dapat link CSV: buka sheet-nya di komputer/laptop → File → Share → Publish to web → pilih sheet surat → format <b>CSV</b> → Publish → salin link yang muncul.</p></div>'
      +'<div class="ac"><p style="font-size:12px;margin:0 0 8px">Gambar (pilih dari galeri HP, otomatis diperkecil)</p>';
     Object.keys(GLABEL).forEach(function(k){
       var v=d.gambar[k]||"",isData=v.indexOf("data:")===0,ada=!!v;
@@ -532,7 +606,7 @@ document.addEventListener("input",function(e){
   var f=e.target.getAttribute&&e.target.getAttribute("data-f");
   if(!f||!ADM.draft)return;
   var v=e.target.type==="checkbox"?e.target.checked:e.target.value;
-  if(f==="wa"||f==="persurat"){ADM.draft[f]=v;return}
+  if(f==="wa"||f==="persurat"||f==="csv"){ADM.draft[f]=v;return}
   var p=f.split(":");
   if(p[0]==="g"){ADM.draft.gambar[p[1]]=v;return}
   if(p[0]==="s"){
