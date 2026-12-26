@@ -562,13 +562,31 @@ function bacaGambar(file,maxDim,cb){
   fr.onload=function(){
     var img=new Image();
     img.onload=function(){
-      var w=img.width,h=img.height;
-      if(w>h){if(w>maxDim){h=Math.round(h*maxDim/w);w=maxDim}}else{if(h>maxDim){w=Math.round(w*maxDim/h);h=maxDim}}
-      var c=document.createElement("canvas");c.width=w;c.height=h;
-      c.getContext("2d").drawImage(img,0,0,w,h);
-      var q=0.75,durl=c.toDataURL("image/jpeg",q);
-      while(durl.length>260000&&q>0.3){q-=0.12;durl=c.toDataURL("image/jpeg",q)}
-      cb(durl);
+      var w0=img.width,h0=img.height;
+      function gambar(dim){
+        var w=w0,h=h0;
+        if(w>h){if(w>dim){h=Math.round(h*dim/w);w=dim}}else{if(h>dim){w=Math.round(w*dim/h);h=dim}}
+        var c=document.createElement("canvas");c.width=w;c.height=h;
+        var ctx=c.getContext("2d");
+        ctx.drawImage(img,0,0,w,h);
+        var transparan=false;
+        try{
+          var data=ctx.getImageData(0,0,w,h).data;
+          for(var i=3;i<data.length;i+=4*47){if(data[i]<250){transparan=true;break}}
+        }catch(e){}
+        return {c:c,transparan:transparan};
+      }
+      var g=gambar(maxDim);
+      if(g.transparan){
+        /* PNG supaya background tetap transparan (buat stiker) */
+        var dim=maxDim,durl=g.c.toDataURL("image/png");
+        while(durl.length>320000&&dim>120){dim=Math.round(dim*0.8);g=gambar(dim);durl=g.c.toDataURL("image/png")}
+        cb(durl);
+      }else{
+        var q=0.75,durl2=g.c.toDataURL("image/jpeg",q);
+        while(durl2.length>260000&&q>0.3){q-=0.12;durl2=g.c.toDataURL("image/jpeg",q)}
+        cb(durl2);
+      }
     };
     img.onerror=function(){cb(null)};
     img.src=fr.result;
